@@ -120,17 +120,14 @@ class ApiTests(unittest.TestCase):
             self.assertNotIn("https://cdn.jsdelivr.net", policy)
 
     def test_atari_observation_is_counted_as_liberty_practice(self):
-        game = self.sample_game()
-
-        def atari_analysis(*args, **kwargs):
-            result = basic_analysis(*args, **kwargs)
-            result["observations"] = ["轮到下棋的一方有 1 块棋只剩 1 气，先找出它们。"]
-            return result
-
-        with patch.object(main, "analyze_position", side_effect=atari_analysis):
-            job = self.wait_job(self.start_review(game)["id"])
+        response = self.client.post("/api/v1/games/import", json={
+            "sgf": "(;GM[1]FF[4]SZ[9]KM[7.5]RU[Chinese]AB[ee]AW[de][ed][fe]PL[B];B[])",
+            "mode": "teaching", "player_color": "B"})
+        self.assertEqual(response.status_code, 201, response.text)
+        job = self.wait_job(self.start_review(response.json())["id"])
         self.assertEqual(job["status"], "done")
-        self.assertEqual(job["report"]["tags"], [{"name": "数气与安全", "count": 3}])
+        self.assertEqual(job["report"]["tags"], [{"name": "数气与安全", "count": 1}])
+        self.assertIn("你的 E5", job["report"]["items"][0]["detail"])
 
     def test_parent_consent_is_required_for_every_new_record(self):
         game = self.play(self.create_game(), 3, 3)

@@ -23,12 +23,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .analysis import analyze_position, engine_status
 from .core import append_move, replay
+from .live import coach_position, position_key
 from .puzzles import PUZZLES, find_puzzle, public_puzzle
 from .settings import Settings
 from .sgf import export_sgf, parse_sgf
 from .storage import Store, now
+from .training import generate_exercise, public_exercise, attempt_exercise, reset_exercise, catalog as training_catalog
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 GENERIC_QUESTIONS = ["我有没有只剩一口气的棋？", "对方刚下完，我的棋有没有新的危险？", "先想两个办法，再检查一遍能不能被提。"]
 
 
@@ -64,6 +66,7 @@ class ImportInput(Input):
 
 class ExpectedInput(Input):
     expected_moves: int = Field(ge=0, le=2000)
+    expected_position_key: str | None = Field(default=None, pattern=r"^[a-f0-9]{24}$")
 
 
 class MoveInput(ExpectedInput):
@@ -96,6 +99,13 @@ class AnalysisInput(Input):
     reveal: bool = False
 
 
+class CoachInput(Input):
+    turn: int = Field(ge=0, le=2000)
+    stage: Literal["question", "hint", "options"] = "question"
+    deep: bool = False
+    expected_position_key: str | None = Field(default=None, pattern=r"^[a-f0-9]{24}$")
+
+
 class ReviewInput(Input):
     scope: Literal["quick", "full"] = "quick"
     max_positions: int = Field(default=12, ge=1, le=30)
@@ -116,6 +126,21 @@ class PracticeInput(Input):
 
 
 class AttemptInput(Input):
+    x: int = Field(ge=0, le=18, strict=True)
+    y: int = Field(ge=0, le=18, strict=True)
+
+
+class TrainingInput(Input):
+    topic: Literal["semeai", "shared_liberties", "move_order", "capture_rescue"] = "semeai"
+    level: int = Field(default=1, ge=1, le=3, strict=True)
+    seed: int | None = Field(default=None, ge=0, le=2**53 - 1, strict=True)
+
+
+class TrainingRevision(Input):
+    expected_revision: int = Field(ge=0, strict=True)
+
+
+class TrainingAttempt(TrainingRevision):
     x: int = Field(ge=0, le=18, strict=True)
     y: int = Field(ge=0, le=18, strict=True)
 
@@ -223,7 +248,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         if not config.production and request.url.path in ("/docs", "/docs/oauth2-redirect"):
             # FastAPI's development Swagger UI loads its distribution from
@@ -276,7 +301,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         data = {k: v for k, v in game.items() if k != "original_sgf"}
-        return {**data, "state": state, "has_original_sgf": bool(game.get("original_sgf"))}
+        return {**data, "state": state, "position_key": position_key(game, state["move_number"]),
+                "has_original_sgf": bool(game.get("original_sgf"))}
 
     def require_teaching_access(game: dict):
         if game["mode"] == "record" and game["status"] == "active":
@@ -294,8 +320,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "initial_stones": [], "initial_player": "B", "warnings": [], "review": None,
                 **fields, "created_at": stamp, "updated_at": stamp}
 
-    def check_revision(game, expected):
+    def check_revision(game, expected, expected_key=None):
         if len(game["moves"]) != expected:
+            raise HTTPException(409, "棋谱已经在另一个页面改变，请刷新棋盘再操作。")
+        if expected_key and position_key(game, len(game["moves"])) != expected_key:
             raise HTTPException(409, "棋谱已经在另一个页面改变，请刷新棋盘再操作。")
         if game["status"] != "active":
             raise HTTPException(409, "这盘棋已经结束。请使用“从这里试下”创建教学分支。")
@@ -373,7 +401,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with store.connect(True) as con:
             ensure_consent(con)
             game = read_game(game_id, con)
-            check_revision(game, body.expected_moves)
+            check_revision(game, body.expected_moves, body.expected_position_key)
             if len(game["moves"]) >= 1000:
                 raise HTTPException(409, "单局最多记录 1000 手，请结束或导出棋谱。")
             try:
@@ -389,7 +417,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with store.connect(True) as con:
             ensure_consent(con)
             game = read_game(game_id, con)
-            check_revision(game, body.expected_moves)
+            check_revision(game, body.expected_moves, body.expected_position_key)
             if not game["moves"]:
                 raise HTTPException(400, "还没有落子。")
             game["moves"].pop()
@@ -458,13 +486,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    @app.post("/api/v1/games/{game_id}/coach", dependencies=auth)
+    def coach(game_id: str, body: CoachInput):
+        game = read_game(game_id)
+        require_teaching_access(game)
+        view(game, body.turn)
+        key = position_key(game, body.turn)
+        if body.expected_position_key and body.expected_position_key != key:
+            raise HTTPException(409, "这一步棋已改变，请刷新棋盘后重新听讲解。")
+        rate_limit("live-deep" if body.deep else "live-quick", config.analysis_limit if body.deep else 180)
+        try:
+            result = coach_position(game, body.turn, body.stage, body.deep, store.profile()["rank"])
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        current = read_game(game_id)
+        if body.turn > len(current["moves"]) or position_key(current, body.turn) != key:
+            raise HTTPException(409, "讲解期间棋谱发生改变，请按当前棋盘重新分析。")
+        require_teaching_access(current)
+        return result
+
     @app.post("/api/v1/games/{game_id}/ai-move", dependencies=auth)
     def ai_move(game_id: str, body: ExpectedInput):
         ensure_consent()
         game = read_game(game_id)
         if game["mode"] != "teaching":
             raise HTTPException(409, "请在陪伴辅导棋局中使用引擎落子。")
-        check_revision(game, body.expected_moves)
+        check_revision(game, body.expected_moves, body.expected_position_key)
         analyzed_position = position_snapshot(game)
         rate_limit("analysis", config.analysis_limit)
         result = analyze_position(game, len(game["moves"]), store.profile()["rank"], True)
@@ -473,7 +520,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with store.connect(True) as con:
             ensure_consent(con)
             game = read_game(game_id, con)
-            check_revision(game, body.expected_moves)
+            check_revision(game, body.expected_moves, body.expected_position_key)
             if position_snapshot(game) != analyzed_position:
                 raise HTTPException(409, "分析期间棋谱已改变，请刷新棋盘后重新请引擎落子。")
             try:
@@ -526,16 +573,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         raw_change = (b - a) * (1 if game["moves"][turn - 1]["color"] == "B" else -1)
                         loss = round(max(0.0, raw_change), 2)
                 all_engine = all_engine and verified and loss is not None
-                observations = after.get("observations", [])
-                text = " ".join(observations)
-                tag = "数气与安全" if any(x in text for x in ("一口气", "1 气", "1气", "打吃", "被提", "叫吃")) else "逐手思考"
+                # Review facts are about the child's move. The engine's
+                # next-player candidates/observations may be the opponent's
+                # reply and must not be presented as the child's weaknesses.
+                teaching = coach_position(game, turn, "question", False, level)
+                observations = teaching.get("observations", [])
+                tag = "数气与安全" if teaching.get("threats") else "逐手思考"
+                if not teaching.get("threats"):
+                    kinds = {f["kind"] for f in teaching.get("facts", [])}
+                    if kinds & {"atari", "liberty_reduction", "capture"}:
+                        tag = "紧气与攻击"
+                    elif "connect" in kinds:
+                        tag = "连接与联络"
                 if loss is not None and loss >= 3:
                     tag = "值得重想的选择"
                 tags[tag] += 1
                 entries.append({"turn": turn, "played_color": game["moves"][turn - 1]["color"],
                                 "coordinate": coordinate(game["moves"][turn - 1], game["size"]),
                                 "title": f"第 {turn} 手：" + ("换个办法试试" if loss is not None and loss >= 3 else "说说你当时的想法"),
-                                "detail": "；".join(observations[:3]) or after.get("summary", "先检查己方安全，再比较两个想法。"),
+                                "detail": "；".join(observations[:3]) or teaching.get("summary", "先检查己方安全，再比较两个想法。"),
                                 "tag": tag, "loss": loss, "raw_score_change": raw_change,
                                 "analysis": after, "before_root": before.get("root") if before else None})
                 if not update_job(job_id, progress=index + 1):
@@ -660,6 +716,105 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "hint": item["hint"], "solution": item["solutions"] if reveal else None,
                 "explanation": item["explanation"] if reveal else None}
 
+    def read_training(session_id, con=None):
+        if con is None:
+            with store.connect() as own:
+                row = own.execute("SELECT * FROM training_sessions WHERE id=?", (session_id,)).fetchone()
+        else:
+            row = con.execute("SELECT * FROM training_sessions WHERE id=?", (session_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "找不到这次练习，请重新选一道题。")
+        return {**dict(row), "data": json.loads(row["data"])}
+
+    def training_view(row):
+        return {**public_exercise(row["data"]),
+                **{key: row[key] for key in ("id", "revision", "created_at", "updated_at")},
+                "progress": row["data"].get("_progress", {"attempts": 0, "resets": 0, "completions": 0})}
+
+    @app.get("/api/v1/training/catalog", dependencies=auth)
+    def training_topics():
+        return {**training_catalog(), "curriculum": {
+            "book": "幼儿围棋基础教程·养正篇 8–5级",
+            "current_unit": "第10单元：对杀（家长提供）",
+            "notice": "围绕对杀主题设计原创局部练习。尚未取得教材本单元原文，不声称复现原书题目或完整目录。",
+            "routine": ["找到双方目标棋块", "分别数独有气和公气", "提出两个次序", "逐手试下并重新数气", "说出为什么需要这样下"],
+        }}
+
+    @app.post("/api/v1/training/sessions", dependencies=auth, status_code=201)
+    def new_training(body: TrainingInput):
+        ensure_consent()
+        rate_limit("training-new", 30)
+        try:
+            exercise = generate_exercise(body.topic, body.level, body.seed if body.seed is not None else secrets.randbits(50))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        stamp = now()
+        row = {"id": uuid4().hex, "data": exercise, "revision": 0, "created_at": stamp, "updated_at": stamp}
+        with store.connect(True) as con:
+            ensure_consent(con)
+            if con.execute("SELECT COUNT(*) FROM training_sessions").fetchone()[0] >= 10000:
+                raise HTTPException(409, "练习记录已达到一万次，请先导出备份并清理不需要的记录。")
+            con.execute("INSERT INTO training_sessions(id,data,revision,created_at,updated_at) VALUES(?,?,?,?,?)",
+                        (row["id"], json.dumps(exercise, ensure_ascii=False), 0, stamp, stamp))
+        return training_view(row)
+
+    @app.get("/api/v1/training/sessions", dependencies=auth)
+    def list_training():
+        with store.connect() as con:
+            rows = con.execute("SELECT * FROM training_sessions ORDER BY updated_at DESC LIMIT 100").fetchall()
+        return {"items": [training_view({**dict(row), "data": json.loads(row["data"])}) for row in rows]}
+
+    @app.get("/api/v1/training/sessions/{session_id}", dependencies=auth)
+    def get_training(session_id: str):
+        return training_view(read_training(session_id))
+
+    def training_change(session_id, revision, operation, kind):
+        # The search happens outside the write transaction so a difficult
+        # variation cannot block saving the live game on another device.
+        row = read_training(session_id)
+        if row["revision"] != revision:
+            raise HTTPException(409, "这道题已在另一个页面改变，请刷新后继续。")
+        ensure_consent()
+        try:
+            updated, feedback = operation(row["data"])
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        progress = deepcopy(row["data"].get("_progress", {"attempts": 0, "resets": 0, "completions": 0}))
+        if kind == "attempt":
+            progress["attempts"] += 1
+            if updated["status"] == "success" and row["data"]["status"] != "success":
+                progress["completions"] += 1
+        else:
+            progress["resets"] += 1
+        updated["_progress"] = progress
+        with store.connect(True) as con:
+            ensure_consent(con)
+            current = read_training(session_id, con)
+            if current["revision"] != revision:
+                raise HTTPException(409, "这道题已在另一个页面改变，请刷新后继续。")
+            row.update(data=updated, revision=revision + 1, updated_at=now())
+            con.execute("UPDATE training_sessions SET data=?,revision=?,updated_at=? WHERE id=?",
+                        (json.dumps(updated, ensure_ascii=False), row["revision"], row["updated_at"], session_id))
+        output = training_view(row)
+        if feedback is not None:
+            output["feedback"] = feedback
+        return output
+
+    @app.post("/api/v1/training/sessions/{session_id}/attempt", dependencies=auth)
+    def training_attempt(session_id: str, body: TrainingAttempt):
+        rate_limit("training-attempt", 120)
+        return training_change(session_id, body.expected_revision, lambda obj: attempt_exercise(obj, body.x, body.y), "attempt")
+
+    @app.post("/api/v1/training/sessions/{session_id}/reset", dependencies=auth)
+    def training_reset(session_id: str, body: TrainingRevision):
+        return training_change(session_id, body.expected_revision, lambda obj: (reset_exercise(obj), None), "reset")
+
+    @app.delete("/api/v1/training/sessions/{session_id}", dependencies=auth)
+    def delete_training(session_id: str):
+        with store.connect(True) as con:
+            con.execute("DELETE FROM training_sessions WHERE id=?", (session_id,))
+        return {"deleted": True}
+
     @app.get("/api/v1/practice", dependencies=auth)
     def practice():
         with store.connect() as con:
@@ -715,6 +870,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with store.connect() as con:
             attempts = con.execute("SELECT COUNT(*),COALESCE(SUM(correct),0),COUNT(DISTINCT puzzle_id) FROM attempts").fetchone()
             practice_count = con.execute("SELECT COUNT(*) FROM practice").fetchone()[0]
+            training = [json.loads(r[0]) for r in con.execute("SELECT data FROM training_sessions")]
+        training_success = [t for t in training if t.get("_progress", {}).get("completions", 0) or t["status"] == "success"]
+        training_topics_count = Counter()
+        for t in training_success:
+            training_topics_count[t["topic"]] += t.get("_progress", {}).get("completions", 1)
         return {"total_games": len(all_games), "finished_games": len(finished), "wins": wins, "losses": losses,
                 "winrate": round(wins / len(decisions), 3) if len(decisions) >= 5 else None,
                 "result_sample_size": len(decisions), "recent_games": [game_summary(g) for g in all_games[:10]],
@@ -722,6 +882,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "practice_count": practice_count, "reviewed_games": sum(bool(g.get("review")) for g in all_games),
                 "moods": dict(Counter(g.get("mood", "calm") for g in finished[:10])), "streak": streak,
                 "puzzle_attempts": attempts[0], "puzzle_correct": attempts[1], "puzzles_tried": attempts[2],
+                "training": {"sessions": len(training), "completed": sum(training_topics_count.values()),
+                             "completed_sessions": len(training_success),
+                             "unique_completed": len({t["problem_key"] for t in training_success}),
+                             "attempts": sum(t.get("_progress", {}).get("attempts", 0) for t in training),
+                             "by_topic": dict(training_topics_count)},
                 "recommendation": "今天可以先休息，或只复盘一处。等级不需要今天追回来。" if streak >= 2 else "今天的目标：说清一个想法，复盘一处问题。",
                 "notice": "胜率只统计已录入且胜负明确的对局；平台等级与正式业余段位没有在此换算。"}
 
@@ -730,13 +895,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with store.connect() as con:
             practice_rows = [dict(r) for r in con.execute("SELECT * FROM practice")]
             attempt_rows = [dict(r) for r in con.execute("SELECT * FROM attempts")]
-        return {"format": "go-coaching-family-export", "version": 1, "exported_at": now(),
-                "profile": store.profile(), "games": store.games(), "practice": practice_rows, "attempts": attempt_rows}
+            training_rows = [training_view({**dict(r), "data": json.loads(r["data"])}) for r in con.execute("SELECT * FROM training_sessions")]
+        return {"format": "go-coaching-family-export", "version": 2, "exported_at": now(),
+                "profile": store.profile(), "games": store.games(), "practice": practice_rows, "attempts": attempt_rows,
+                "training": training_rows}
 
     @app.delete("/api/v1/data", dependencies=auth)
     def delete_data(body: DeleteInput):
         with store.connect(True) as con:
-            for table in ("jobs", "practice", "attempts", "games", "settings"):
+            for table in ("jobs", "practice", "attempts", "training_sessions", "games", "settings"):
                 con.execute(f"DELETE FROM {table}")
         return {"deleted": True}
 

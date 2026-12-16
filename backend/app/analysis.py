@@ -5,7 +5,8 @@ liberties, captures and connections only. Score and win rate are returned only
 after a validated KataGo response, always from Black's perspective.
 
 Protocol: https://github.com/lightvector/KataGo/blob/master/docs/Analysis_Engine.md
-KataGo v1.18.2 or newer is recommended. Install a model separately.
+Choose a published build for your hardware (see docs/KATAGO_WINDOWS.md).
+Install a compatible network model separately.
 """
 
 from __future__ import annotations

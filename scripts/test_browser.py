@@ -1,11 +1,8 @@
-"""Browser smoke/regression checks against a dedicated local test service.
+"""Real-browser 2.0 smoke checks using synthetic data on a local test server.
 
-Start the backend with a disposable GOCOACH_DB, then:
-  python scripts/test_browser.py --url http://127.0.0.1:8766 --browser /usr/bin/chromium
-
-Requires Playwright. No browser/model download is performed by this script.
-Creates synthetic games, exercises them, and deletes only those created games.
-Puzzle attempts and the profile remain in the dedicated test database.
+Use --start-server for an isolated temporary database. A missing browser returns
+blocked/exit 2. This script never claims that an actual speaker or cloud speech
+recognition worked merely because a browser API accepted a request.
 """
 import argparse
 import asyncio
@@ -25,283 +22,208 @@ from playwright.async_api import Error as PlaywrightError, async_playwright, exp
 
 async def run(args):
     if urlparse(args.url).hostname not in {"localhost", "127.0.0.1", "::1"}:
-        raise SystemExit("Use a dedicated localhost test service; this smoke test writes synthetic data.")
+        raise SystemExit("Use a dedicated localhost test service; synthetic records will be written.")
     artifacts = Path(args.artifacts).resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
-    created, checks, errors, console_errors = [], [], [], []
+    checks, errors, console_errors, created, created_training = [], [], [], [], []
     completed = False
-    prefix = "浏览器验收-" + uuid4().hex[:6]
     token = os.environ.get("GOCOACH_TOKEN", "")
+    prefix = "语音辅导验收-" + uuid4().hex[:6]
     async with async_playwright() as pw:
         try:
             browser = await pw.chromium.launch(executable_path=args.browser, headless=True, args=["--no-sandbox"])
         except (PlaywrightError, OSError) as exc:
-            report = {"status": "blocked", "checks": [], "page_errors": [],
-                      "reason": "Real browser could not start. No browser or visual checks were performed.",
-                      "diagnostic": str(exc)[:1800]}
+            report = {"status":"blocked", "checks":[], "page_errors":[],
+                      "reason":"Real browser could not start. No browser, visual, or audible checks were performed.",
+                      "diagnostic":str(exc)[:1800]}
             (artifacts / "browser-results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return False
-        context = await browser.new_context(viewport={"width": 1365, "height": 1000}, accept_downloads=True)
+        context = await browser.new_context(viewport={"width":1365,"height":1000}, accept_downloads=True)
         if token:
             await context.add_init_script("localStorage.setItem('go-coach-token', " + json.dumps(token) + ");")
-            await context.set_extra_http_headers({"Authorization": "Bearer " + token})
+            await context.set_extra_http_headers({"Authorization":"Bearer " + token})
         page = await context.new_page()
-        page.on("pageerror", lambda err: errors.append(str(err)))
-        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-        page.on("dialog", lambda dialog: dialog.accept())
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("dialog", lambda d: d.accept())
 
         async def request(path, method="GET", data=None):
             response = await context.request.fetch(args.url + "/api/v1" + path, method=method, data=data)
-            assert response.ok, (path, response.status, await response.text())
+            assert response.ok, (path,response.status,await response.text())
             return await response.json()
 
         async def navigate(route, ready="h1"):
             await page.goto(args.url + "/#" + route)
             await expect(page.locator(ready)).to_be_visible()
 
-        async def point(canvas_id, x, y, size=9):
-            canvas = page.locator(canvas_id)
-            await expect(canvas).to_be_visible()
-            width = (await canvas.bounding_box())["width"]
-            pad, cell = width * 0.065, width * 0.87 / (size - 1)
-            await canvas.click(position={"x": pad + x * cell, "y": pad + y * cell})
+        def endpoint(name, method="POST"):
+            return lambda r: r.request.method == method and r.url.endswith(name)
 
-        async def play(x, y):
-            await point("#board", x, y)
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/moves")):
-                await page.get_by_role("button", name="确认落子", exact=True).click()
+        async def point(x,y,canvas_id="#board",size=9):
+            canvas = page.locator(canvas_id)
+            await expect(canvas).to_have_attribute("data-size",str(size))
+            pad = float(await canvas.get_attribute("data-pad"))
+            cell = float(await canvas.get_attribute("data-cell"))
+            await canvas.click(position={"x":pad+x*cell,"y":pad+y*cell})
+
+        async def play(x,y):
+            await point(x,y)
+            async with page.expect_response(endpoint("/coach")) as coaching:
+                async with page.expect_response(endpoint("/moves")):
+                    await page.get_by_role("button",name="确认落子",exact=True).click()
+            result = await (await coaching.value).json()
             await expect(page.locator("#modal")).not_to_be_visible()
-            await page.wait_for_timeout(80)
+            await expect(page.locator(".live-headline")).to_be_visible()
+            return result
 
         async def no_overflow(label):
-            overflow = await page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1")
-            assert not overflow, f"Horizontal overflow on {label}"
+            assert not await page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"), label
             checks.append("layout:" + label)
 
         try:
             health = await request("/health")
-            assert not health["engine"]["available"], "Run this fixture without a real KataGo model."
+            assert not health["engine"]["configured"], "Use a test environment without a real engine."
             await navigate("settings", 'form[data-form="profile"]')
             await page.locator("#nickname").fill("小棋手")
             await page.locator('input[name="guardian_consent"]').check()
-            async with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/profile")):
-                await page.get_by_role("button", name="保存家庭设置", exact=True).click()
-            assert (await request("/profile"))["guardian_consent"]
-            checks.append("guardian consent saved through UI")
+            async with page.expect_response(endpoint("/profile","PUT")):
+                await page.get_by_role("button",name="保存家庭设置",exact=True).click()
+            checks.append("guardian consent saved through the UI")
 
-            await navigate("games")
-            await page.locator('[data-action="create-modal"]').click()
-            await page.locator("#game-title").fill(prefix + " · 数气与提子")
-            await page.locator("#game-size").select_option("9")
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/games")) as response:
-                await page.get_by_role("button", name="摆好棋盘", exact=True).click()
-            manual = (await (await response.value).json())["id"]
-            created.append(manual)
+            await navigate("home")
+            await page.locator('[data-action="live-modal"]').first.click()
+            await page.locator("#live-title").fill(prefix)
+            await page.locator("#live-color").select_option("W")
+            await page.locator("#live-size").select_option("9")
+            async with page.expect_response(endpoint("/games")) as response:
+                await page.locator('[data-action="live-start-text"]').click()
+            game_id = (await (await response.value).json())["id"]
+            created.append(game_id)
             await expect(page.locator("#board")).to_be_visible()
-            await play(0, 1)
-            await play(0, 0)
-            await play(1, 0)
-            assert (await request("/games/" + manual))["state"]["captures"]["B"] == 1
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/undo")):
+            await expect(page.locator(".voice-panel")).to_be_visible()
+            first = await play(2,2)
+            assert first["child_color"] == "W" and first["event"] == "opponent_move"
+            assert not first["candidates"]
+            await expect(page.locator(".hint-list")).to_have_count(0)
+            checks.append("opponent black move automatically requests fixed-white-child question, with hints hidden")
+
+            async with page.expect_response(endpoint("/coach")) as response:
+                await page.locator('[data-action="coach"][data-stage="hint"]').click()
+            assert (await (await response.value).json())["stage"] == "hint"
+            await expect(page.locator(".hint-list")).to_be_visible()
+            async with page.expect_response(endpoint("/coach")) as response:
+                await page.locator('[data-action="coach"][data-stage="options"]').click()
+            options = await (await response.value).json()
+            assert options["candidate_source"] == "local"
+            assert options["candidates"] and all(c["move"]["color"] == "W" for c in options["candidates"])
+            checks.append("progressive hints and legal local options have an explicit source")
+            second = await play(6,6)
+            assert second["event"] == "child_move" and not second["candidates"]
+            checks.append("child white move gets feedback without presenting black replies as child's options")
+
+            await page.locator("#coordinate-input").fill("D4")
+            await page.locator('form[data-form="coordinate"] button[type="submit"]').click()
+            assert len((await request("/games/" + game_id))["moves"]) == 2
+            await expect(page.locator("#modal")).to_contain_text("黑棋 D4")
+            async with page.expect_response(endpoint("/moves")):
+                await page.get_by_role("button",name="确认落子",exact=True).click()
+            assert len((await request("/games/" + game_id))["moves"]) == 3
+            async with page.expect_response(endpoint("/undo")):
                 await page.locator('[data-action="undo"]').click()
-            await expect(page.locator(".move-position")).to_have_text("第 2 / 2 手")
-            assert (await request("/games/" + manual))["state"]["board"][0][0] == "W"
-            await play(1, 0)
-            checks.append("manual play, capture and undo use legal board state")
+            assert len((await request("/games/" + game_id))["moves"]) == 2
+            checks.append("typed coordinate is previewed before save, and undo restores the previous position")
+            await no_overflow("desktop live board")
+            await page.screenshot(path=str(artifacts / "web-live.png"),full_page=True)
 
-            await page.locator('[data-action="ai-move"]').click()
-            await expect(page.locator("#toast")).to_contain_text("KataGo")
-            await expect(page.locator('[data-action="ai-move"]')).to_have_text("请引擎走一步")
-            await expect(page.locator('[data-action="ai-move"]')).to_be_enabled()
-            checks.append("missing engine gives an honest error and restores button")
-
-            await page.locator('[data-action="jump"][data-turn="2"]').first.click()
-            await expect(page.locator(".move-position")).to_have_text("第 2 / 3 手")
-            await page.locator('[data-action="analyze"][data-reveal="false"]').click()
-            await expect(page.locator(".intent")).to_be_visible()
-            await expect(page.locator(".candidate")).to_have_count(0)
-            await page.locator('[data-action="analyze"][data-reveal="true"]').click()
-            await expect(page.locator(".candidate").first).to_be_visible()
-            assert "B9" in await page.locator(".candidate").first.inner_text()
-            await no_overflow("desktop board")
-            await page.screenshot(path=str(artifacts / "web-board.png"), full_page=True)
-            checks.append("hidden and revealed teaching levels are separate")
-
-            # Delay an earlier turn request. The more recent selected turn wins.
-            started = asyncio.Event()
-            async def slow_turn(route):
+            # A late response from the previous board cannot appear after navigation.
+            began = asyncio.Event()
+            async def slow_coach(route):
                 response = await route.fetch()
-                started.set()
-                await asyncio.sleep(0.45)
-                await route.fulfill(response=response)
-            url = "**/api/v1/games/" + manual + "?turn=0"
-            await page.route(url, slow_turn)
-            await page.locator('[data-action="jump"][data-turn="0"]').first.click()
-            await started.wait()
-            await page.evaluate("const e=document.querySelector('#turn-slider');e.value='1';e.dispatchEvent(new Event('change',{bubbles:true}));")
-            await expect(page.locator(".move-position")).to_have_text("第 1 / 3 手")
+                data = await response.json()
+                data["summary"] = "过期局面的讲解不得显示"
+                began.set()
+                await asyncio.sleep(.45)
+                await route.fulfill(status=200,json=data)
+            await page.route("**/coach",slow_coach)
+            await page.locator('[data-action="coach"][data-stage="question"]').click()
+            await asyncio.wait_for(began.wait(),5)
+            await page.locator('a.nav-item[href="#games"]').click()
+            await expect(page.locator("h1")).to_be_visible()
             await page.wait_for_timeout(600)
-            await expect(page.locator(".move-position")).to_have_text("第 1 / 3 手")
-            await page.unroute(url, slow_turn)
-            checks.append("late turn response cannot overwrite the latest selection")
+            assert "过期局面的讲解不得显示" not in await page.locator("#content").inner_text()
+            await page.unroute("**/coach",slow_coach)
+            checks.append("old coach reply is discarded after navigation")
 
-            # An actual failed API request must restore its original label.
-            async def fail_analysis(route):
-                await route.fulfill(status=503, json={"detail": "浏览器验收：模拟服务暂不可用"})
-            await page.route("**/analysis", fail_analysis)
-            await page.locator('[data-action="analyze"]').click()
-            await expect(page.locator("#toast")).to_contain_text("模拟服务暂不可用")
-            await expect(page.locator('[data-action="analyze"]')).to_have_text("给我一个思考方向")
-            await expect(page.locator('[data-action="analyze"]')).to_be_enabled()
-            await page.unroute("**/analysis", fail_analysis)
-            checks.append("analysis failure restores enabled button and label")
-
-            # Import a finished example through the SGF form.
-            await navigate("games")
             await page.locator('[data-action="import-modal"]').click()
-            sgf = "(;FF[4]GM[1]CA[UTF-8]SZ[9]KM[7.5]RU[Chinese]GN[" + prefix + " · 教学示例];B[cc];W[dc];B[cd];W[dd];B[bc];W[ec];B[ce];W[ed];B[bd];W[de];B[cf];W[ef];B[bf];W[df];B[bg];W[eg])"
-            await page.locator("#sgf-text").fill(sgf)
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/games/import")) as response:
-                await page.get_by_role("button", name="导入并复盘", exact=True).click()
+            await page.locator("#sgf-text").fill("(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7.5]RU[Chinese]GN[语音版保留复盘];B[cc];W[gg];B[cd];W[gf])")
+            async with page.expect_response(endpoint("/games/import")) as response:
+                await page.get_by_role("button",name="导入并复盘",exact=True).click()
             imported = (await (await response.value).json())["id"]
             created.append(imported)
             await expect(page.locator("#board")).to_be_visible()
-            assert len((await request("/games/" + imported))["moves"]) == 16
-            checks.append("SGF example import retains 16 moves")
-
-            # Delayed analysis from another board must not replace current UI.
-            await navigate("board/" + manual, "#board")
-            began = asyncio.Event()
-            async def slow_analysis(route):
-                response = await route.fetch()
-                data = await response.json()
-                data["summary"] = "旧棋局迟回内容，不应该出现在另一盘"
-                began.set()
-                await asyncio.sleep(0.5)
-                await route.fulfill(status=200, json=data)
-            await page.route("**/analysis", slow_analysis)
-            await page.locator('[data-action="analyze"]').click()
-            await began.wait()
-            await page.evaluate("location.hash=" + json.dumps("board/" + imported))
-            await expect(page.locator("h1")).to_contain_text("教学示例")
-            await page.wait_for_timeout(650)
-            assert "旧棋局迟回内容" not in await page.locator("#content").inner_text()
-            await page.unroute("**/analysis", slow_analysis)
-            checks.append("late analysis cannot cross board navigation")
-
-            await page.locator('[data-action="review"]').click()
-            await expect(page.locator('[data-action="review-start"][data-scope="full"]')).to_be_visible()
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/review")) as response:
-                await page.locator('[data-action="review-start"][data-scope="full"]').click()
-            job = await (await response.value).json()
-            assert job["scope"] == "full"
-            await expect(page.locator(".key-move").first).to_be_visible(timeout=15000)
-            reviewed = await request("/games/" + imported)
-            assert reviewed["review"]["coverage"]["complete"]
-            assert reviewed["review"]["coverage"]["analyzed"] == 8
-            assert all(item["loss"] is None for item in reviewed["review"]["items"])
-            await page.locator('.key-move [data-action="save-practice"]').first.click()
-            await expect(page.locator("#toast")).to_contain_text("已加入错题本")
-            checks.append("full background review covers every own move without fake scores")
-
-            # UI cancellation fixture. Backend cancellation has separate API tests.
-            cancel_job = {"id": "browser-fixture-job", "job_id": "browser-fixture-job", "game_id": imported, "status": "running", "scope": "full", "progress": 0, "total": 8}
-            async def queued_review(route):
-                await route.fulfill(status=202, json=cancel_job)
-            async def job_poll(route):
-                await route.fulfill(status=200, json=cancel_job)
-            async def cancel_review(route):
-                cancel_job["status"] = "cancelled"
-                await route.fulfill(status=200, json=cancel_job)
-            await page.route("**/review", queued_review)
-            await page.route("**/jobs/browser-fixture-job", job_poll)
-            await page.route("**/jobs/browser-fixture-job/cancel", cancel_review)
             await page.locator('[data-action="review"]').click()
             await page.locator('[data-action="review-start"][data-scope="full"]').click()
-            await expect(page.locator('[data-action="cancel-review"]')).to_be_visible()
-            await page.locator('[data-action="cancel-review"]').click()
-            await expect(page.locator("#toast")).to_contain_text("复盘已停止")
-            await page.unroute("**/review", queued_review)
-            await page.unroute("**/jobs/browser-fixture-job", job_poll)
-            await page.unroute("**/jobs/browser-fixture-job/cancel", cancel_review)
-            checks.append("review cancellation UI fixture restores report controls")
-
-            async with page.expect_download() as info:
+            await expect(page.locator(".key-move").first).to_be_visible(timeout=15000)
+            report = (await request("/games/" + imported))["review"]
+            assert report["coverage"]["complete"] and report["coverage"]["analyzed"] == 2
+            async with page.expect_download() as download:
                 await page.locator('[data-action="export-sgf"]').click()
-            exported = await info.value
-            assert exported.suggested_filename.endswith(".sgf")
-            assert "GM[1]" in Path(await exported.path()).read_text(encoding="utf-8")
-            checks.append("SGF export produces a real downloadable file")
+            assert (await download.value).suggested_filename.endswith(".sgf")
+            checks.append("SGF import, complete review and export remain functional")
 
-            await navigate("practice")
-            await expect(page.locator('.game-row [data-action="practice-game"]').first).to_be_visible()
-            await page.locator('.game-row [data-action="practice-game"]').first.click()
-            await expect(page.locator("#board")).to_be_visible()
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/fork")) as response:
-                await page.locator('[data-action="fork"]').click()
-            fork = (await (await response.value).json())["id"]
-            created.append(fork)
-            await expect(page.locator("h1")).to_contain_text("试下")
-            before = len((await request("/games/" + fork))["moves"])
-            await play(8, 8)
-            assert len((await request("/games/" + fork))["moves"]) == before + 1
-            assert len((await request("/games/" + imported))["moves"]) == 16
-            await page.locator('[data-action="finish-modal"]').click()
-            await page.locator("#result").select_option("B+R")
-            await page.locator("#mood").select_option("happy")
-            await page.locator("#reflection").fill("我先数气，再落子。")
-            async with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/finish")):
-                await page.get_by_role("button", name="保存，结束这盘棋", exact=True).click()
-            assert (await request("/games/" + fork))["status"] == "finished"
-            checks.append("saved mistake opens an independent playable fork")
-
-            await navigate("practice")
-            await page.locator('[data-action="puzzle"][data-id="capture-one"]').click()
-            await point("#puzzle-board", 0, 0)
-            await expect(page.locator(".result-try")).to_be_visible()
-            await point("#puzzle-board", 4, 5)
-            await expect(page.locator(".result-good")).to_be_visible()
-            await page.locator('#modal [data-action="close-modal"]').click()
-            checks.append("puzzle gives wrong-answer guidance and verifies the correct answer")
-
-            await navigate("growth")
-            await expect(page.locator(".metrics")).to_be_visible()
-            await no_overflow("desktop growth")
-            await navigate("home")
-            await no_overflow("desktop home")
-            await page.screenshot(path=str(artifacts / "web-home.png"), full_page=True)
-            await page.set_viewport_size({"width": 390, "height": 844})
-            await no_overflow("mobile home")
-            await page.screenshot(path=str(artifacts / "web-mobile.png"), full_page=True)
-            for route in ("games", "board/" + imported, "practice", "growth", "settings"):
-                await navigate(route, "#board" if route.startswith("board/") else "h1")
+            await navigate("training")
+            await expect(page.locator("#training-topic")).to_be_visible()
+            await page.locator("#training-topic").select_option("semeai")
+            await page.locator("#training-level").select_option("1")
+            async with page.expect_response(endpoint("/training/sessions"),timeout=90000) as response:
+                await page.locator('[data-action="training-generate"]').first.click()
+            exercise = await (await response.value).json()
+            created_training.append(exercise["id"])
+            await expect(page.locator("#training-board")).to_be_visible()
+            attempted = None
+            for square in exercise["allowed_points"]:
+                async with page.expect_response(endpoint("/attempt"),timeout=90000) as response:
+                    await point(square["x"],square["y"],"#training-board",exercise["size"])
+                actual = await response.value
+                if actual.status == 200:
+                    attempted = await actual.json()
+                    break
+                assert actual.status == 400
+                await page.wait_for_timeout(100)
+            assert attempted and attempted["revision"] == 1
+            assert attempted["status"] in ("active","success","failed","unresolved")
+            async with page.expect_response(endpoint("/reset")) as response:
+                await page.locator('[data-action="training-reset"]').click()
+            reset = await (await response.value).json()
+            assert reset["problem_key"] == exercise["problem_key"] and reset["board"] == exercise["board"]
+            checks.append("generated training accepts a legal child move, responds, and resets the same problem")
+            await no_overflow("desktop training")
+            await page.screenshot(path=str(artifacts / "web-training.png"),full_page=True)
+            await page.set_viewport_size({"width":390,"height":844})
+            for route in ("home","board/"+game_id,"training","games","practice","growth","settings"):
+                await navigate(route,"#board" if route.startswith("board/") else "h1")
                 await no_overflow("mobile " + route.split("/")[0])
-            async with page.expect_download() as info:
-                await page.locator('[data-action="export-data"]').click()
-            family = await info.value
-            backup = json.loads(Path(await family.path()).read_text(encoding="utf-8"))
-            assert backup["format"] == "go-coaching-family-export"
-            checks.append("family data export is valid JSON")
+            await page.screenshot(path=str(artifacts / "web-mobile.png"),full_page=True)
             assert not errors, errors
             completed = True
         except Exception as exc:
             errors.append(str(exc))
-            raise
         finally:
-            # The screenshots above are captured before deleting test games.
+            for session_id in created_training:
+                await context.request.delete(args.url + "/api/v1/training/sessions/" + session_id)
             for game_id in reversed(created):
                 response = await context.request.delete(args.url + "/api/v1/games/" + game_id)
-                if response.status not in (200, 404):
-                    errors.append("Could not delete synthetic game " + game_id)
-            if created:
-                checks.append("only synthetic games created by this run were deleted")
-            report = {"status": "passed" if completed and not errors else "failed", "checks": checks, "page_errors": errors, "console_errors": console_errors,
-                      "note": "HTTP 503 console messages are expected for the deliberately failed engine/analysis checks. Cancellation UI uses a fixture; backend cancellation has separate tests. No real KataGo was run."}
-            (artifacts / "browser-results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+                if response.status not in (200,404):
+                    errors.append("Could not remove a synthetic test game")
+            report = {"status":"passed" if completed and not errors else "failed","checks":checks,
+                      "page_errors":errors,"console_errors":console_errors,
+                      "note":"Actual speaker output, cloud recognition, Windows and a real KataGo model are not validated by this script."}
+            (artifacts / "browser-results.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
             await browser.close()
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-        assert not errors, errors
+        print(json.dumps(report,ensure_ascii=False,indent=2))
+        if not completed or errors:
+            raise AssertionError("Browser checks failed; see browser-results.json")
         return True
 
 

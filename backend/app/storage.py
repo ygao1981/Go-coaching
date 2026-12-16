@@ -42,6 +42,11 @@ class Store:
                     data TEXT NOT NULL, created_at TEXT NOT NULL,
                     FOREIGN KEY(game_id) REFERENCES games(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS training_sessions (
+                    id TEXT PRIMARY KEY, data TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
             """)
 
     @contextmanager
