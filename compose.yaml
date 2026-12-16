@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      GOCOACH_ENV: production
+      GOCOACH_TOKEN: ${GOCOACH_TOKEN:?Set a private family key of at least 32 characters in .env}
+      GOCOACH_DB: /app/data/go-coach.sqlite3
+    volumes:
+      - family_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  family_data:

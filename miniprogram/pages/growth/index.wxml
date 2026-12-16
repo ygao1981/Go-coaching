@@ -1,0 +1,17 @@
+<view class="page">
+  <view class="eyebrow">家长一起看</view><text class="heading">进步，不只在胜负里。</text><text class="muted">先从真实记录里找规律，再调整练习。</text>
+  <view wx:if="{{loading}}" class="loading">正在汇总学习记录…</view>
+  <view wx:elif="{{error}}" class="card empty"><text class="body">{{error}}</text><button bindtap="load">重新读取</button><button class="quiet" bindtap="openSettings">检查连接设置</button></view>
+  <block wx:else>
+    <view class="card soft"><view class="row between"><text class="subheading">{{profile.nickname}}的学习档案</text><text class="badge">自设 {{rankLabel}}</text></view><text class="body">{{recommendation}}</text><text class="help">级别由家长填写，用于调整讲解深度；不根据少量对局自动判定棋力。</text></view>
+    <view class="kpis"><view class="kpi"><text class="kpi-value">{{dashboard.total_games}}</text><text class="kpi-label">已录入棋谱 / 盘</text></view><view class="kpi"><text class="kpi-value">{{dashboard.reviewed_games}}</text><text class="kpi-label">已生成复盘 / 盘</text></view><view class="kpi"><text class="kpi-value">{{dashboard.practice_count}}</text><text class="kpi-label">回练局面 / 处</text></view></view>
+    <view class="section-title">这段时间，先练什么</view>
+    <view class="card"><text wx:if="{{!focus.length}}" class="body muted">还没有足够的复盘记录。先保存几盘完整对局，观察是否反复出现同一类问题。</text><view wx:for="{{focus}}" wx:key="title" class="list-row row between"><text>{{item.title}}</text><text class="badge neutral">{{item.count}} 处</text></view><text wx:if="{{focus.length}}" class="help">统计最近已结束棋谱的复盘标签。抽样分析可能漏掉其他问题，标签不能代替老师诊断。</text><button class="secondary" style="margin-top:22rpx" bindtap="openPractice">去做针对练习</button></view>
+    <view class="section-title">已经记录的对局结果</view>
+    <view class="card"><view class="result-metrics"><view><text class="metric-number">{{dashboard.wins}}</text><text class="muted">胜</text></view><view><text class="metric-number">{{dashboard.losses}}</text><text class="muted">负</text></view><view><text class="metric-number">{{winrateLabel}}</text><text class="muted">录入样本胜率</text></view></view><text class="help">胜负明确的录入样本：{{dashboard.result_sample_size}} 盘。少于 5 盘时不显示胜率；没有同步平台完整战绩。</text><text wx:if="{{dashboard.streak >= 2}}" class="body">已录入记录中最近连输 {{dashboard.streak}} 盘。先找一处能理解的问题，今天不急着把级别追回来。</text></view>
+    <view class="section-title">结束一盘棋时的感受</view>
+    <view class="card"><view wx:if="{{!moods.length}}" class="body muted">结束棋局时可以记下感受。它帮助家长了解练习节奏。</view><view wx:else class="pill-row" style="margin-top:0"><view wx:for="{{moods}}" wx:key="label" class="pill">{{item.label}} · {{item.count}} 盘</view></view><text class="help">只展示最近 10 盘已结束棋谱的自填感受，不作心理测评或原因推断。</text></view>
+    <view class="section-title">可以陪着走的长期方向</view>
+    <view class="card"><view wx:for="{{stages}}" wx:key="title" class="stage"><text class="stage-dot"></text><view><text class="list-title">{{item.title}}</text><text class="body muted">{{item.detail}}</text></view></view><view class="notice" style="margin-top:24rpx">这些是学习方向，不是升段承诺。九九围棋的等级与正式业余段位并未在此换算。内置题是基础练习，进阶需增加题库和真实对局复盘。</view></view>
+  </block>
+</view>

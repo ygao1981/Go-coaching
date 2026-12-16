@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#244e43">
+  <meta name="description" content="弈伴围棋辅导：先自己想，再看提示。家庭棋谱、复盘、练习与成长记录。">
+  <title>弈伴 · 一步一步想棋</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="主要导航">
+      <a class="brand" href="#home"><span class="brand-mark">弈</span><span>弈伴<small>一步一步想棋</small></span></a>
+      <nav id="navigation"></nav>
+      <div class="sidebar-note"><span class="small-stone"></span><p>每一盘棋，<br>都有一个新发现。</p><small>家庭围棋学习空间</small></div>
+      <div class="connection"><span id="status-dot" class="status-dot"></span><span id="status-text">正在连接</span></div>
+    </aside>
+    <main id="content" tabindex="-1"><div class="loading">正在打开棋盘…</div></main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="modal"><div id="modal-body"></div></dialog>
+  <noscript>请启用 JavaScript 后使用围棋辅导界面。</noscript>
+</body>
+</html>

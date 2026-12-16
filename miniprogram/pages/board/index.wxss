@@ -1,0 +1,16 @@
+.board-page { padding-left: 22rpx; padding-right: 22rpx; }
+.board-card { background: #fffefa; padding: 16rpx; border: 1rpx solid #e3e5d8; border-radius: 22rpx; margin-top: 22rpx; }
+.board-status { color: #61715b; font-size: 23rpx; padding: 0 4rpx 14rpx; }
+.capture-row { display: flex; gap: 20rpx; color: #75806b; font-size: 22rpx; padding: 14rpx 4rpx 0; }
+.capture-row text:last-child { margin-left: auto; }
+.history-controls { display: flex; gap: 10rpx; margin-top: 18rpx; }
+.history-controls button { min-width: 0; flex: 1; padding: 18rpx 8rpx; font-size: 24rpx; }
+.move-panel { padding-top: 4rpx; }
+.move-panel .cancel { padding-left: 20rpx; padding-right: 10rpx; }
+.centered { display: block; text-align: center; }
+.intent-box { margin-top: 24rpx; padding: 22rpx; background: #f4f4e9; border-radius: 16rpx; }
+.question { display: flex; gap: 18rpx; margin-top: 23rpx; font-size: 27rpx; }
+.question-number { color: #719269; font-weight: 700; }
+.candidate { border-top: 1rpx solid #e3e7d9; padding-top: 24rpx; margin-top: 26rpx; }
+.candidate-letter { width: 46rpx; height: 46rpx; line-height: 46rpx; border-radius: 100%; flex-shrink: 0; background: #2c7960; color: white; text-align: center; font-weight: 650; }
+.review-item { border-top: 1rpx solid #e5e7da; padding-top: 24rpx; margin-top: 24rpx; }

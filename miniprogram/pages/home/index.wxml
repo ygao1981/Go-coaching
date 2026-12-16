@@ -1,0 +1,51 @@
+<view class="page">
+  <view class="eyebrow">弈伴 · 一步一步想棋</view>
+  <text class="heading">今天，想明白一步。</text>
+  <text class="muted">慢一点也没关系。先观察，再落子。</text>
+
+  <view wx:if="{{loading}}" class="loading">正在整理你的棋谱…</view>
+  <view wx:elif="{{error}}" class="card empty">
+    <text class="subheading">先连接家庭分析服务</text>
+    <text class="body muted">{{error}}</text>
+    <button bindtap="openSettings">打开连接设置</button>
+    <button class="quiet" bindtap="load">重新连接</button>
+  </view>
+  <block wx:else>
+    <view class="card soft">
+      <view class="row between">
+        <text class="subheading">{{profile.nickname}}的今日小目标</text>
+        <text class="badge">{{profile.daily_minutes}} 分钟</text>
+      </view>
+      <text class="body">{{profile.goal}}</text>
+      <text class="help">当前自设水平：{{rankLabel}}。平台级别不等于正式段位。</text>
+      <view class="actions">
+        <button bindtap="openPractice">做一道练习</button>
+        <button class="outline" bindtap="openImport">导入一盘复盘</button>
+      </view>
+    </view>
+    <view class="card"><text class="subheading">平板下棋，电脑导出复盘</text><text class="body muted">平板完成对局 → 电脑端导出 SGF → 发到微信文件传输助手 → 小程序导入。每盘先确认孩子执黑还是执白，再找薄弱点。</text><text class="help">需要当场陪伴时，家长也可在手机上同步手动记录双方落子。程序不会自动读取平板画面。</text><view class="actions"><button bindtap="openImport">导入电脑棋谱</button><button class="outline" bindtap="openCompanion">当场陪伴记谱</button></view></view>
+    <view wx:if="{{!profile.guardian_consent}}" class="card">
+      <text class="subheading">请家长先完成设置</text>
+      <text class="body muted">填写家庭服务器地址，阅读隐私说明，再开始保存棋谱和练习记录。</text>
+      <button class="secondary" style="margin-top:20rpx" bindtap="openSettings">请家长设置</button>
+    </view>
+    <view class="card wood">
+      <text class="eyebrow">今天的节奏</text>
+      <text class="body">{{recommendation}}</text>
+    </view>
+    <view class="section-title">落子之前，问自己三件事</view>
+    <view class="card thinking-card">
+      <view class="thinking-row"><text class="number">01</text><view class="grow"><text class="list-title">对手改变了哪里？</text><text class="list-meta">找出刚落的一子，看看附近的气和连接。</text></view></view>
+      <view class="thinking-row"><text class="number">02</text><view class="grow"><text class="list-title">我的哪块棋需要照顾？</text><text class="list-meta">先数气，再检查断点和逃跑的路。</text></view></view>
+      <view class="thinking-row"><text class="number">03</text><view class="grow"><text class="list-title">能想出两个办法吗？</text><text class="list-meta">分别想一想，对手下一手会怎么下。</text></view></view>
+    </view>
+    <view class="row between" style="margin-top:32rpx"><text class="subheading">最近的棋谱</text><text class="link small" bindtap="openGames">查看全部</text></view>
+    <view class="card">
+      <view wx:if="{{!recent.length}}" class="empty"><text class="muted">先把电脑端导出的 SGF 发到微信文件传输助手，导入一盘真实对局开始复盘。</text></view>
+      <view wx:for="{{recent}}" wx:key="id" class="list-row row" data-id="{{item.id}}" bindtap="openBoard">
+        <view class="grow"><text class="list-title">{{item.title}}</text><text class="list-meta">{{item.modeLabel}} · {{item.moveCount}} 手 · {{item.dateLabel}}</text></view><text class="chevron">›</text>
+      </view>
+    </view>
+    <view class="footer-note"><text class="badge neutral">{{engineLabel}}</text><text class="help">每一次复盘都以真实棋谱为依据。没有棋谱时，不猜连输的原因。</text></view>
+  </block>
+</view>

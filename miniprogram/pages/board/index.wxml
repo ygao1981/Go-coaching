@@ -1,0 +1,87 @@
+<view class="page board-page">
+  <view wx:if="{{loading && !game}}" class="loading">正在摆好棋盘…</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{!game && !loading}}" class="card empty"><text class="subheading">暂时无法打开棋谱</text><button bindtap="load">重新读取</button><button class="quiet" bindtap="openSettings">连接设置</button></view>
+  <block wx:if="{{game}}">
+    <view class="row between"><view class="grow"><text class="subheading">{{game.title}}</text><text class="list-meta">{{game.size}} 路 · {{game.modeLabel}} · 贴 {{game.komi}} 目</text></view><text class="badge neutral">{{game.statusLabel}}</text></view>
+    <view wx:if="{{recordOnly}}" class="notice" style="margin-top:18rpx">这盘选了独立练习记谱：先自己思考，只保留落子记录和通用清单，结束后再回看。</view>
+    <view wx:for="{{warnings}}" wx:key="*this" class="notice" style="margin-top:14rpx">{{item}}</view>
+    <view wx:if="{{game.mode === 'teaching' && game.status === 'active'}}" class="card soft">
+      <view class="row between"><view class="grow"><text class="list-title">对手落子后，自动给我问题</text><text class="help">{{autoQuestions ? '已开启 · 可以随时关闭' : '默认关闭 · 需要时再开启'}}</text></view><switch checked="{{autoQuestions}}" color="#245F4A" bindchange="toggleAutoQuestions" aria-label="对手落子后自动提问开关" /></view>
+      <text class="help">只在家长手动录入对手落子后提问，不读取平板画面。孩子想过后再主动点开候选应手。</text>
+    </view>
+
+    <view class="board-card">
+      <view class="board-status row between"><text>{{previewActive ? '变化试摆' : '棋谱'}} · 第 {{previewActive ? previewIndex : turn}} 手{{previewActive ? '' : ' / ' + total}}</text><text wx:if="{{!previewActive}}">{{turn === total && game.status === 'active' ? '轮到' + nextPlayerLabel : lastMoveLabel}}</text></view>
+      <go-board size="{{game.size}}" board="{{state.board}}" last-move="{{state.last_move}}" pending="{{pending}}" markers="{{markers}}" readonly="{{!canPlay || busy || loading || previewActive}}" bind:point="onPoint" />
+      <view class="capture-row"><text>黑提子 {{state.captures.B}}</text><text>白提子 {{state.captures.W}}</text><text>{{previewActive ? '分支预览' : game.resultLabel}}</text></view>
+    </view>
+
+    <view wx:if="{{previewActive}}" class="card soft">
+      <text class="subheading">看看这个办法怎么走</text><text class="body muted">{{previewNotice}}</text><text class="help">已试摆 {{previewIndex}} / {{previewTotal}} 手。这里只预览变化。</text>
+      <view class="actions"><button class="secondary" data-step="-1" disabled="{{previewIndex === 0}}" bindtap="previewStep">上一步</button><button data-step="1" disabled="{{previewIndex === previewTotal}}" bindtap="previewStep">下一步</button></view><button class="quiet" bindtap="closePreview">返回原局面</button>
+    </view>
+    <block wx:else>
+      <view class="history-controls"><button class="secondary" data-step="first" disabled="{{turn === 0 || loading || busy}}" bindtap="step">开局</button><button class="secondary" data-step="-1" disabled="{{turn === 0 || loading || busy}}" bindtap="step">上一手</button><button class="secondary" data-step="1" disabled="{{turn === total || loading || busy}}" bindtap="step">下一手</button><button class="secondary" data-step="last" disabled="{{turn === total || loading || busy}}" bindtap="step">末手</button></view>
+      <slider wx:if="{{total > 0}}" min="0" max="{{total}}" value="{{turn}}" step="1" activeColor="#245F4A" backgroundColor="#DCE2D2" block-size="20" bindchange="onSlider" disabled="{{loading || busy}}" />
+      <view wx:if="{{canPlay}}" class="move-panel">
+        <view wx:if="{{pending}}" class="row"><button class="grow" disabled="{{busy}}" loading="{{busy}}" bindtap="placePending">确认{{nextPlayerLabel}}落在 {{pending.label}}</button><button class="quiet cancel" bindtap="cancelPending">取消</button></view>
+        <text wx:else class="help centered">{{nextPlayerLabel}}落子：轻点交叉点，再确认落点。</text>
+        <view class="actions"><button class="outline" disabled="{{busy}}" bindtap="pass">停一手</button><button class="outline" disabled="{{busy || total === 0}}" bindtap="undo">撤销末手</button></view>
+        <button wx:if="{{game.mode === 'teaching'}}" class="quiet" disabled="{{busy}}" bindtap="aiMove">请 AI 在练习棋谱下一手（需 KataGo）</button>
+      </view>
+      <text wx:elif="{{turn < total}}" class="help centered">正在回看历史局面。回到末手可继续记录。</text>
+      <view wx:if="{{state.consecutive_passes >= 2 && game.status === 'active'}}" class="notice" style="margin-top:20rpx">双方已连续停一手。请根据真实对局确认是否终局，再填写结果。</view>
+    </block>
+
+    <view wx:if="{{game.status === 'active' && !previewActive}}" class="actions"><button class="secondary" disabled="{{busy || reviewLoading}}" bindtap="toggleFinish">{{finishVisible ? '收起结束表单' : '结束对局并保存'}}</button><button class="outline" bindtap="exportGame">导出棋谱</button></view>
+    <button wx:elif="{{game.status === 'finished' && !previewActive}}" class="quiet" bindtap="exportGame">导出这盘棋的 SGF</button>
+    <view wx:if="{{finishVisible}}" class="card">
+      <text class="subheading">这盘棋先到这里</text>
+      <view class="field"><text class="label">实际结果</text><picker range="{{resultLabels}}" value="{{resultIndex}}" data-field="resultIndex" bindchange="select"><view class="picker">{{resultLabels[resultIndex]}} ▾</view></picker></view>
+      <view wx:if="{{resultIndex === 4}}" class="field"><text class="label">按 SGF 格式填写</text><input value="{{resultCustom}}" data-field="resultCustom" bindinput="input" placeholder="例如 W+3.5：白棋胜 3.5 目" maxlength="40" /></view>
+      <view class="field"><text class="label">现在的感受</text><picker range="{{moodLabels}}" value="{{moodIndex}}" data-field="moodIndex" bindchange="select"><view class="picker">{{moodLabels[moodIndex]}} ▾</view></picker></view>
+      <view class="field"><text class="label">想记住的一件事（可以不写）</text><textarea value="{{reflection}}" data-field="reflection" bindinput="input" maxlength="2000" placeholder="例如：有一手我忘了数气，下次先看一遍。" /></view>
+      <button style="margin-top:24rpx" disabled="{{busy}}" loading="{{busy}}" bindtap="finish">确认这盘棋已记录完，保存</button>
+    </view>
+
+    <view wx:if="{{recordOnly}}" class="card soft"><text class="subheading">这一次，自己试试看</text><view class="body">① 对手改变了哪里？</view><view class="body">② 我的哪块棋气少？</view><view class="body">③ 能想出两个办法吗？</view><text class="help">这是你主动选择的独立练习方式。以后想要逐手提问，可新开一盘陪伴辅导。</text></view>
+    <block wx:elif="{{!previewActive}}">
+      <view class="card soft">
+        <text class="eyebrow">第 {{turn}} 手 · 一步一步想</text>
+        <text class="subheading" style="margin-top:12rpx">先说说，你看到了什么？</text>
+        <text class="body muted">观察最近的一手。试着说出对手可能想做什么，再想两个应对办法。</text>
+        <view class="actions"><button disabled="{{analysisLoading || loading}}" loading="{{analysisLoading}}" data-reveal="false" bindtap="ask">给我思考问题</button><button wx:if="{{analysis}}" class="outline" disabled="{{analysisLoading || loading}}" data-reveal="true" bindtap="ask">我想过了，看提示</button></view>
+      </view>
+      <view wx:if="{{analysis}}" class="card">
+        <view class="row between"><text class="subheading">{{revealed ? '一起检查想法' : '先试着回答'}}</text><text class="badge neutral">{{analysis.engineLabel}}</text></view>
+        <text class="body">{{analysis.summary}}</text>
+        <view wx:if="{{analysis.intentText}}" class="intent-box"><text class="list-title">这手可能的意图</text><text class="body">{{analysis.intentText}}</text><text wx:if="{{analysis.evidenceText}}" class="help">观察依据：{{analysis.evidenceText}}</text><text wx:if="{{analysis.uncertaintyText}}" class="help">{{analysis.uncertaintyText}}</text></view>
+        <view wx:for="{{analysis.questions}}" wx:key="*this" class="question"><text class="question-number">{{index + 1}}</text><text>{{item}}</text></view>
+        <block wx:if="{{revealed}}"><view wx:for="{{analysis.observations}}" wx:key="*this" class="body muted">{{item}}</view>
+          <view wx:for="{{analysis.candidates}}" wx:key="label" class="candidate">
+            <view class="row"><text class="candidate-letter">{{item.label}}</text><view class="grow"><text class="list-title">试想 {{item.coordinateLabel}}</text><text class="body small">{{item.reasonLabel}}</text></view></view>
+            <text wx:if="{{item.pvLabel}}" class="help mono">变化参考：{{item.pvLabel}}</text>
+            <text wx:if="{{item.visitsLabel}}" class="help">本次搜索访问 {{item.visitsLabel}} 次。结果是引擎估计。</text>
+            <button class="secondary" style="margin-top:16rpx" data-index="{{index}}" disabled="{{previewLoading}}" bindtap="preview">逐步看看这条变化</button>
+          </view>
+          <text wx:if="{{!analysis.candidates.length}}" class="help">本次没有可展示的候选变化。基础教学只检查局部可验证事实，不给虚构胜率或全盘胜负。</text>
+        </block>
+        <view wx:for="{{analysis.warnings}}" wx:key="*this" class="notice" style="margin-top:16rpx">{{item}}</view>
+      </view>
+
+      <view class="card"><text class="subheading">留到下次再想</text><input style="margin-top:20rpx" value="{{note}}" data-field="note" bindinput="input" maxlength="1000" placeholder="记下这个局面给你的提醒" /><view class="actions"><button class="secondary" disabled="{{busy}}" bindtap="savePractice">加入我的回练本</button><button class="outline" disabled="{{busy}}" bindtap="fork">从这里试下</button></view></view>
+      <view class="card wood">
+        <text class="eyebrow">一盘棋，先看三个地方</text><text class="subheading" style="margin-top:12rpx">整理复盘重点</text><text class="body muted">可快速抽查最多 12 个己方局面，或完整分析全部己方着法。完整复盘可能较慢；抽查可能漏掉其他问题。</text>
+        <button style="margin-top:24rpx" disabled="{{reviewLoading || busy || !total}}" loading="{{reviewLoading}}" bindtap="startReview">{{reviewLoading ? '正在整理复盘' : report ? '选择范围，重新复盘' : '选择范围，开始复盘'}}</button>
+        <text wx:if="{{reviewLoading}}" class="help">{{reviewProgress}}。可以离开页面，稍后回来继续查看。</text>
+        <button wx:if="{{reviewLoading}}" class="quiet" disabled="{{cancelRequested}}" bindtap="cancelReview">{{cancelRequested ? '正在取消' : '取消本次复盘'}}</button>
+      </view>
+      <view wx:if="{{report}}" class="card">
+        <text class="subheading">这次复盘，记住一点就好</text><text class="body">{{report.summary}}</text><text class="help">{{report.coverageText}}</text>
+        <view wx:for="{{reportItems}}" wx:key="turn" class="review-item" data-turn="{{item.turn}}" bindtap="reportPoint"><view class="row between"><text class="badge neutral">第 {{item.turn}} 手</text><text class="small muted">{{item.lossText}}</text></view><text class="list-title" style="margin-top:12rpx">{{item.title}}</text><text class="body small">{{item.detailText}}</text><text class="help link">回到这个局面 ›</text></view>
+        <button wx:if="{{report.items.length > 3}}" class="quiet" bindtap="expandReport">{{reportExpanded ? '只看前三处' : '展开本次其他复盘点'}}</button><text wx:if="{{report.nextExerciseText}}" class="body">下一次练习：{{report.nextExerciseText}}</text><view wx:for="{{report.warnings}}" wx:key="*this" class="notice" style="margin-top:16rpx">{{item}}</view>
+      </view>
+    </block>
+  </block>
+</view>

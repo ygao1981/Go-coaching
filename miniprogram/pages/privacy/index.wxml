@@ -1,0 +1,8 @@
+<view class="page">
+  <view class="eyebrow">由家长陪同使用</view><text class="heading">棋谱，是家庭的学习记录。</text><text class="muted">请先了解保存什么、发到哪里，以及怎样删除。</text>
+  <view class="card"><text class="subheading">1. 保存哪些内容</text><text class="body">保存你主动填写的昵称、自设水平、学习目标、棋谱、复盘结果、练习答案和结束对局时的自填感受。不需要孩子真实姓名、身份证、位置、通讯录、相机或麦克风权限。</text><text class="body">从微信会话导入时，只读取你明确选择的 SGF 棋谱文件。不会读取其他聊天消息，也不会读取九九围棋或其他 App 的屏幕。</text></view>
+  <view class="card"><text class="subheading">2. 数据送到哪里</text><text class="body">棋谱和学习记录发送到家长在“设置”中填写的家庭分析服务器。默认代码不接入第三方大模型服务。使用家庭服务器上运行的 KataGo 时，棋谱交给该服务器的分析引擎处理。</text><text class="body">服务器地址与访问密钥保存在当前设备的小程序本地存储。请家长保管设备和密钥；拥有密钥的人可以访问这个家庭的数据。</text></view>
+  <view class="card"><text class="subheading">3. 如何查看、导出和删除</text><text class="body">在棋谱页查看、删除单盘棋。在“设置 → 家长管理数据”导出或清空全部学习数据。数据通常保留到家长主动删除。</text><text class="body">清空服务器数据不会撤回已经发送给他人的文件，也不会删除家长另行保存的备份。导出文件和自行建立的备份需在相应位置删除。</text><text class="body">取消家长同意后，不再新增棋谱和练习记录。已有数据可继续由家长导出或删除。</text></view>
+  <view class="card"><text class="subheading">4. 怎样安排陪伴与独立练习</text><text class="body">陪伴辅导用于家长同步记谱、帮助孩子理解对手的想法和整理思路。自动提问默认关闭，家长可在棋盘页开启，之后随时关闭；候选应手需要主动点开。</text><text class="body">回看复盘用于按历史对局补录和查找薄弱点。独立练习记谱是家长和孩子主动选择的少提示方式，帮助逐步过渡到自己思考。</text><text class="body">程序把对手意图表述为可能的解释。引擎结果是有限搜索下的估计，不能证明对方一定会这样下，也不保证升段。</text></view>
+  <view class="card"><text class="subheading">5. 正式隐私保护指引</text><text class="body">正式发布版本的运营主体、联系方式和已申明的信息处理规则，以微信展示的隐私保护指引为准。家长可以在下面打开它。</text><button class="secondary" style="margin-top:22rpx" bindtap="openOfficial">打开微信隐私保护指引</button></view>
+</view>

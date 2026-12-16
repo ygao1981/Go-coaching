@@ -1,0 +1,4 @@
+.result-metrics { display: flex; justify-content: space-around; text-align: center; padding-bottom: 10rpx; }
+.metric-number { display: block; font-size: 39rpx; font-weight: 650; }
+.stage { display: flex; gap: 22rpx; padding: 18rpx 0; }
+.stage-dot { width: 14rpx; height: 14rpx; flex-shrink: 0; background: #829775; border-radius: 100%; margin-top: 18rpx; }

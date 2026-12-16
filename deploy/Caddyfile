@@ -1,0 +1,5 @@
+# Replace with your own HTTPS domain; proxy stays on this host.
+go.example.com {
+    encode gzip zstd
+    reverse_proxy 127.0.0.1:8000
+}

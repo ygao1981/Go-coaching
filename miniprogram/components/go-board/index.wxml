@@ -1,0 +1,3 @@
+<view class="board-shell">
+  <canvas type="2d" id="go-canvas" class="board-canvas" style="height:{{canvasHeight}}px" bindtouchend="onTouchEnd" aria-label="围棋棋盘，轻点交叉点后确认落子" />
+</view>

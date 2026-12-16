@@ -1,0 +1,2 @@
+.form-columns { display: flex; gap: 20rpx; }
+.form-columns .field { flex: 1; }

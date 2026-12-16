@@ -1,0 +1,22 @@
+[Unit]
+Description=Go Coaching Family Service
+After=network.target
+
+[Service]
+Type=simple
+User=gocoach
+Group=gocoach
+WorkingDirectory=/opt/go-coaching
+Environment=GOCOACH_ENV=production
+ExecStart=/opt/go-coaching/.venv/bin/python /opt/go-coaching/scripts/run.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/go-coaching/data /opt/go-coaching/logs
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

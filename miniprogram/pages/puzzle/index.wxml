@@ -1,0 +1,11 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="loading">正在摆题…</view><view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{!puzzle && !loading}}" class="card empty"><button bindtap="load">重新载入练习</button></view>
+  <block wx:if="{{puzzle}}">
+    <text class="eyebrow">{{puzzle.category}} · {{puzzle.level}}</text><text class="heading">{{puzzle.title}}</text><text class="body">{{puzzle.prompt}}</text>
+    <view class="card" style="padding:16rpx"><go-board size="{{puzzle.size}}" board="{{board}}" pending="{{pending}}" markers="{{markers}}" readonly="{{busy || (result && result.correct)}}" bind:point="onPoint" /></view>
+    <text class="help centered">这是原始题目局面。绿色标记表示参考落点，不是后续完整变化。</text>
+    <view wx:if="{{!result || !result.correct}}" class="card soft"><text class="subheading">先说出理由，再交答案</text><text class="body muted">{{playerLabel}}先。数一数要照顾的那块棋还有几口气。</text><button style="margin-top:22rpx" disabled="{{!pending || busy}}" loading="{{busy}}" bindtap="submit">{{pending ? '我想下在 ' + pending.label : '先轻点一个落点'}}</button></view>
+    <view wx:if="{{result}}" class="card"><text class="badge {{result.correct ? '' : 'neutral'}}">{{result.correct ? '这个想法完成了目标' : '换个角度，再想想'}}</text><text class="body">{{result.message}}</text><text class="help">刚才选择 {{answerLabel}} · 本题累计尝试 {{result.attempts}} 次</text><view wx:if="{{!result.correct}}" class="notice" style="margin-top:20rpx">提示：{{result.hint}}</view><button wx:if="{{result.solution && !solutionVisible}}" class="secondary" style="margin-top:20rpx" bindtap="showSolution">看看参考落点</button><view wx:if="{{solutionVisible}}" class="body"><text>参考落点：{{solutionText}}</text><text class="body">{{result.explanation}}</text></view><view class="actions"><button wx:if="{{result.correct}}" class="secondary" bindtap="reset">重新观察本题</button><button bindtap="goBack">回到练习列表</button></view></view>
+  </block>
+</view>

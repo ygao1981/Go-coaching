@@ -1,0 +1,18 @@
+{
+  "description": "弈伴：家庭围棋复盘与教学小程序",
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "libVersion": "3.7.0",
+  "appid": "touristappid",
+  "projectname": "go-coaching",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "compileHotReLoad": false
+  },
+  "packOptions": { "ignore": [ { "type": "folder", "value": "tests" }, { "type": "file", "value": "README.md" } ] },
+  "condition": {}
+}

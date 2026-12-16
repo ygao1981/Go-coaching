@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="eyebrow">练得少一点，想得清楚一点</view><text class="heading">今天练一点</text><text class="muted">做题前先说理由，做完后再看解释。</text>
+  <view class="pill-row"><view class="pill {{tab === 'puzzles' ? 'active' : ''}}" data-tab="puzzles" bindtap="setTab">基础练习</view><view class="pill {{tab === 'practice' ? 'active' : ''}}" data-tab="practice" bindtap="setTab">我的回练本</view></view>
+  <view wx:if="{{loading}}" class="loading">正在打开练习…</view>
+  <view wx:elif="{{error}}" class="card empty"><text class="body">{{error}}</text><button bindtap="load">重新读取</button><button class="quiet" bindtap="openSettings">检查连接</button></view>
+  <block wx:elif="{{tab === 'puzzles'}}">
+    <view class="notice" style="margin-top:22rpx">这里是 {{puzzles.length}} 道基础题，帮助检查数气、提子和连接。进阶训练需要继续积累真实对局中的回练局面。</view>
+    <view wx:for="{{puzzles}}" wx:key="id" class="card row" data-id="{{item.id}}" bindtap="openPuzzle"><text class="exercise-number">{{index + 1 < 10 ? '0' : ''}}{{index + 1}}</text><view class="grow"><text class="list-title">{{item.title}}</text><text class="list-meta">{{item.category}} · {{item.size}} 路 · {{item.level}}</text></view><text class="chevron">›</text></view>
+    <view wx:if="{{!puzzles.length}}" class="card empty"><text class="muted">当前服务还没有提供练习题。</text></view>
+  </block>
+  <block wx:else>
+    <view wx:if="{{!practice.length}}" class="card empty"><text class="subheading">把真实对局变成练习</text><text class="body muted">在复盘页找到值得重想的局面，点“加入我的回练本”。下次先自己想，再看提示。</text><button bindtap="openGames">去选一盘棋</button></view>
+    <view wx:for="{{practice}}" wx:key="id" class="card"><view class="row" data-id="{{item.id}}" bindtap="openPractice"><view class="grow"><text class="badge neutral">第 {{item.turn}} 手</text><text class="list-title" style="margin-top:12rpx">{{item.game_title}}</text><text class="body small">{{item.note}}</text><text class="list-meta">{{item.dateLabel}}</text></view><text class="chevron">›</text></view><button class="quiet" data-id="{{item.id}}" bindtap="remove">移除这条提醒</button></view>
+  </block>
+</view>

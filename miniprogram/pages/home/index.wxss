@@ -1,0 +1,5 @@
+.thinking-card { padding-top: 8rpx; padding-bottom: 8rpx; }
+.thinking-row { display: flex; gap: 22rpx; padding: 26rpx 0; border-bottom: 1rpx solid #e8eade; }
+.thinking-row:last-child { border-bottom: none; }
+.number { color: #849777; font-size: 24rpx; padding-top: 3rpx; font-weight: 600; }
+.footer-note { text-align: center; padding: 36rpx 20rpx 0; }

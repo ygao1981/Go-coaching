@@ -1,0 +1,2 @@
+.engine-info { margin-top: 24rpx; padding: 20rpx; background: #f5f5eb; border-radius: 16rpx; }
+.footer { color: #7d8774; font-size: 24rpx; text-align: center; padding: 36rpx 18rpx 0; }

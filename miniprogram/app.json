@@ -1,0 +1,35 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/games/index",
+    "pages/practice/index",
+    "pages/growth/index",
+    "pages/settings/index",
+    "pages/board/index",
+    "pages/puzzle/index",
+    "pages/privacy/index"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#F7F5EF",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "弈伴",
+    "backgroundColor": "#F7F5EF",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#7A807A",
+    "selectedColor": "#245F4A",
+    "backgroundColor": "#FFFEFA",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "今天" },
+      { "pagePath": "pages/games/index", "text": "棋谱" },
+      { "pagePath": "pages/practice/index", "text": "练习" },
+      { "pagePath": "pages/growth/index", "text": "成长" },
+      { "pagePath": "pages/settings/index", "text": "设置" }
+    ]
+  },
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

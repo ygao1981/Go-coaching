@@ -1,0 +1,44 @@
+<view class="page">
+  <view class="eyebrow">一盘一盘，看见进步</view>
+  <text class="heading">我的棋谱</text>
+  <text class="muted">平板完成对局后，用电脑导出 SGF，发到微信文件传输助手导入。需要当场陪伴时，也可手动同步记谱。</text>
+  <view class="actions"><button data-panel="import" bindtap="openPanel">导入电脑棋谱</button><button class="secondary" data-panel="create" bindtap="openPanel">新建陪伴棋谱</button></view>
+
+  <view wx:if="{{panel === 'create'}}" class="card">
+    <view class="row between"><text class="subheading">记录一盘棋</text><text class="link small" bindtap="closePanel">收起</text></view>
+    <view class="field"><text class="label">这盘棋的名字</text><input value="{{title}}" maxlength="100" placeholder="例如：今天与朋友的练习" data-field="title" bindinput="input" /></view>
+    <view class="field"><text class="label">使用方式</text><picker range="{{modeLabels}}" value="{{modeIndex}}" data-field="modeIndex" bindchange="select"><view class="picker">{{modeLabels[modeIndex]}} ▾</view></picker></view>
+    <view wx:if="{{modeIndex === 0}}" class="help">在手机上同步录入平板中的双方落子。先用问题引导思考，想过后再看提示。自动提问可在棋盘页开启或关闭。</view>
+    <view wx:if="{{modeIndex === 1}}" class="help">电脑导出的 SGF 优先使用上方导入入口。这里也能按历史回放在 19 路棋盘逐手补录，补齐后再整理薄弱点。</view>
+    <view wx:if="{{modeIndex === 2}}" class="help">主动选择这盘独立练习。对局中只记谱和显示通用清单，结束后再回看，逐步减少对提示的依赖。</view>
+    <view class="form-columns"><view class="field"><text class="label">棋盘</text><picker range="{{sizeLabels}}" value="{{sizeIndex}}" data-field="sizeIndex" bindchange="select"><view class="picker">{{sizeLabels[sizeIndex]}} ▾</view></picker></view><view class="field"><text class="label">我执</text><picker range="{{colorLabels}}" value="{{colorIndex}}" data-field="colorIndex" bindchange="select"><view class="picker">{{colorLabels[colorIndex]}} ▾</view></picker></view></view>
+    <view class="field"><text class="label">计分规则</text><picker range="{{ruleLabels}}" value="{{ruleIndex}}" data-field="ruleIndex" bindchange="select"><view class="picker">{{ruleLabels[ruleIndex]}} ▾</view></picker></view>
+    <view class="field"><text class="label">贴目（单位：目）</text><input type="digit" value="{{komi}}" data-field="komi" bindinput="input" /><text class="help">请以实际对局为准。3.75 子与 3.75 目不同，本程序不自动换算含义不明的贴目。</text></view>
+    <view wx:if="{{formError}}" class="error">{{formError}}</view>
+    <button style="margin-top:26rpx" loading="{{saving}}" disabled="{{saving}}" bindtap="createGame">创建并打开棋盘</button>
+  </view>
+
+  <view wx:if="{{panel === 'import'}}" class="card">
+    <view class="row between"><text class="subheading">导入结束后的棋谱</text><text class="link small" bindtap="closePanel">收起</text></view>
+    <text class="body muted">在电脑端九九围棋导出 SGF，将文件发送到微信文件传输助手，再从微信会话选取。也可直接粘贴 SGF 文本。</text>
+    <button class="secondary" style="margin-top:20rpx" bindtap="chooseFile">从微信会话选择 SGF</button>
+    <text wx:if="{{sgfFilename}}" class="help">已选择：{{sgfFilename}}</text>
+    <view class="field"><text class="label">SGF 棋谱文本</text><textarea value="{{sgfText}}" maxlength="262144" placeholder="(;GM[1]FF[4]SZ[19]KM[7.5]…)" data-field="sgfText" bindinput="input" auto-height="{{true}}" /></view>
+    <view class="field"><text class="label">这盘棋我执</text><picker range="{{colorLabels}}" value="{{importColorIndex}}" data-field="importColorIndex" bindchange="select"><view class="picker">{{colorLabels[importColorIndex]}} ▾</view></picker></view>
+    <text class="help">导入前确认这盘棋孩子执黑还是执白，避免把对手的问题算进孩子的记录。小程序不会自动读取平板或登录九九围棋账户。</text>
+    <view wx:if="{{formError}}" class="error">{{formError}}</view>
+    <button style="margin-top:26rpx" loading="{{saving}}" disabled="{{saving}}" bindtap="importGame">导入并检查棋谱</button>
+  </view>
+
+  <view class="pill-row"><view class="pill {{filter === 'all' ? 'active' : ''}}" data-value="all" bindtap="setFilter">全部</view><view class="pill {{filter === 'active' ? 'active' : ''}}" data-value="active" bindtap="setFilter">记录中</view><view class="pill {{filter === 'finished' ? 'active' : ''}}" data-value="finished" bindtap="setFilter">已结束</view></view>
+  <view wx:if="{{loading}}" class="loading">正在读取棋谱…</view>
+  <view wx:elif="{{error}}" class="card empty"><text class="body">{{error}}</text><button bindtap="load">重试</button><button class="quiet" bindtap="openSettings">检查连接设置</button></view>
+  <view wx:elif="{{!shownGames.length}}" class="card empty"><text class="subheading">还没有这一类棋谱</text><text class="body muted">先保留一盘真实对局。复盘时，只挑三个值得思考的地方。</text></view>
+  <view wx:for="{{shownGames}}" wx:key="id" class="card">
+    <view class="row" data-id="{{item.id}}" bindtap="openBoard"><view class="grow"><text class="list-title">{{item.title}}</text><text class="list-meta">{{item.size}} 路 · {{item.moveCount}} 手 · {{item.modeLabel}}</text><text class="list-meta">{{item.dateLabel}}</text></view><text class="chevron">›</text></view>
+    <view class="row between" style="margin-top:18rpx"><text class="badge neutral">{{item.status === 'finished' ? item.resultLabel : item.statusLabel}}</text><text class="small muted" data-id="{{item.id}}" bindtap="deleteGame">删除棋谱</text></view>
+  </view>
+  <view wx:if="{{privacyVisible}}" class="modal-shade">
+    <view class="modal-card"><text class="subheading">读取你主动选择的棋谱</text><text class="body muted">为了导入棋谱，需要读取你在微信会话中选中的 SGF 文件。我们不会读取其他聊天或其他 App 的画面。</text><text class="body link" bindtap="openPrivacy">阅读隐私说明</text><view class="actions"><button class="secondary" bindtap="rejectPrivacy">暂不导入</button><button id="agree-privacy" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy">同意并继续</button></view></view>
+  </view>
+</view>

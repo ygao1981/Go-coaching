@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "一步一步想棋",
+  "usingComponents": { "go-board": "/components/go-board/index" }
+}

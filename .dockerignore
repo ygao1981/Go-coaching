@@ -1,0 +1,12 @@
+.git
+.env
+.venv
+data
+backups
+katago
+models
+miniprogram
+docs
+test-results
+**/__pycache__
+**/*.pyc

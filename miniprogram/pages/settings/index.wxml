@@ -1,0 +1,29 @@
+<view class="page">
+  <view class="eyebrow">请家长完成</view><text class="heading">家长设置</text><text class="muted">连接自己的分析服务，保管家庭访问密钥。</text>
+  <view wx:if="{{error}}" class="error">{{error}}</view><view wx:if="{{message}}" class="card soft">{{message}}</view>
+  <view class="card">
+    <view class="row between"><text class="subheading">连接分析服务</text><text wx:if="{{health}}" class="badge">已连接</text></view>
+    <view class="field"><text class="label">服务器根地址</text><input value="{{server}}" data-field="server" bindinput="input" maxlength="250" placeholder="https://go.example.cn" /><text class="help">真机请使用已配置合法域名的 HTTPS 地址。127.0.0.1 只适合本机开发工具调试。</text></view>
+    <view class="field"><text class="label">家庭访问密钥</text><view class="row"><input class="grow" password="{{!showToken}}" value="{{token}}" data-field="token" bindinput="input" maxlength="512" placeholder="由家长部署服务时设置" /><text class="link small" bindtap="toggleToken">{{showToken ? '隐藏' : '显示'}}</text></view><text class="help">密钥只保存在当前小程序的本地存储。请勿截图分享或发给不需要访问的人。</text></view>
+    <button style="margin-top:24rpx" disabled="{{loading}}" loading="{{loading}}" bindtap="saveConnection">保存并连接</button>
+    <view wx:if="{{health}}" class="engine-info"><text class="badge neutral">{{engineLabel}}</text><text class="body small">{{engineMessage}}</text><text wx:if="{{!health.auth_required}}" class="help">当前服务未要求访问密钥。发布到公网前，请在服务端设置家庭访问密钥。</text></view>
+  </view>
+  <view class="card">
+    <text class="subheading">学习档案</text><text wx:if="{{!profileLoaded}}" class="help">连接成功后，再读取和保存学习档案。</text>
+    <view class="field"><text class="label">孩子的昵称</text><input value="{{nickname}}" data-field="nickname" bindinput="input" maxlength="40" placeholder="不必填写真实姓名" /></view>
+    <view class="field"><text class="label">当前自设水平</text><picker range="{{rankLabels}}" value="{{rankIndex}}" data-field="rankIndex" bindchange="select"><view class="picker">{{rankLabels[rankIndex]}} ▾</view></picker><text class="help">用于调整讲解深度。平台等级与正式业余段位不自动换算。</text></view>
+    <view class="field"><text class="label">每天安排的练习时间</text><picker range="{{minuteLabels}}" value="{{minuteIndex}}" data-field="minuteIndex" bindchange="select"><view class="picker">{{minuteLabels[minuteIndex]}} ▾</view></picker></view>
+    <view class="field"><text class="label">这段时间的小目标</text><textarea value="{{goal}}" data-field="goal" bindinput="input" maxlength="200" placeholder="例如：每次落子前先检查一遍气" /></view>
+    <view class="divider"></view>
+    <checkbox-group bindchange="consentChange"><label class="checkbox-row"><checkbox value="agree" color="#245F4A" checked="{{guardianConsent}}" /><text>我是监护人，已阅读隐私说明，同意在当前家庭服务器保存孩子的棋谱和学习记录。</text></label></checkbox-group>
+    <text class="help link" bindtap="openPrivacy">阅读隐私说明与数据范围</text>
+    <button style="margin-top:24rpx" disabled="{{saving || !profileLoaded}}" loading="{{saving}}" bindtap="saveProfile">保存学习档案</button>
+  </view>
+  <view class="card">
+    <text class="subheading">家长管理数据</text><text class="body muted">可导出 JSON 备份；单盘棋的 SGF 在棋盘页导出。清空前请先保存需要保留的记录。</text>
+    <view class="actions"><button class="secondary" disabled="{{saving || !profileLoaded}}" bindtap="exportData">导出全部学习数据</button></view>
+    <button class="outline" style="margin-top:16rpx" bindtap="forgetKey">忘记本机访问密钥</button>
+    <button class="danger" style="margin-top:16rpx" disabled="{{saving || !profileLoaded}}" bindtap="clearData">清空全部学习数据</button>
+  </view>
+  <view class="footer"><text>弈伴 v1.0</text><text class="help">基础教学可直接使用。完整局面评估与 AI 落子需要接通 KataGo 引擎。程序不承诺升段结果。</text></view>
+</view>

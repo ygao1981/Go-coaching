@@ -1,0 +1,4 @@
+{
+  "desc": "家庭棋谱和学习记录不参与搜索收录",
+  "rules": [ { "action": "disallow", "page": "*" } ]
+}
